@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>CRUD Usuarios - Versión AJAX</title>
+<style>
+    * { box-sizing: border-box; }
+    body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background: #f4f6f8;
+        margin: 0;
+        padding: 30px;
+        color: #2c3e50;
+    }
+    .contenedor {
+        max-width: 800px;
+        margin: 0 auto;
+        background: #fff;
+        border-radius: 10px;
+        padding: 25px 30px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+    h1 { text-align: center; margin-bottom: 25px; color: #34495e; }
+    form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 25px;
+    }
+    form input {
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 6px;
+        font-size: 14px;
+    }
+    .botones { grid-column: span 2; display: flex; gap: 10px; }
+    button {
+        cursor: pointer;
+        border: none;
+        border-radius: 6px;
+        padding: 10px 18px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+    #btnGuardar { background: #3498db; color: #fff; }
+    #btnCancelar { background: #95a5a6; color: #fff; display: none; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; font-size: 14px; }
+    th { background: #ecf0f1; }
+    .accion-btn { padding: 6px 10px; font-size: 12px; margin-right: 5px; }
+    .editar { background: #f39c12; color: #fff; }
+    .eliminar { background: #e74c3c; color: #fff; }
+    #mensaje {
+        margin-bottom: 15px;
+        padding: 10px;
+        border-radius: 6px;
+        display: none;
+        font-size: 14px;
+    }
+    .exito { background: #d4edda; color: #155724; }
+    .error { background: #f8d7da; color: #721c24; }
+</style>
+</head>
+<body>
+
+<div class="contenedor">
+    <h1>Gestión de Usuarios (CRUD con AJAX)</h1>
+
+    <div id="mensaje"></div>
+
+    <form id="formUsuario">
+        <input type="hidden" id="usuarioId">
+        <input type="text" id="nombre" placeholder="Nombre completo" required>
+        <input type="email" id="email" placeholder="Correo electrónico" required>
+        <input type="tel" id="telefono" placeholder="Teléfono">
+        <div class="botones">
+            <button type="submit" id="btnGuardar">Guardar</button>
+            <button type="button" id="btnCancelar">Cancelar edición</button>
+        </div>
+    </form>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Email</th>
+                <th>Teléfono</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody id="tablaUsuarios"></tbody>
+    </table>
+</div>
+
+<script>
+const API = "api/";
+
+const form = document.getElementById("formUsuario");
+const btnCancelar = document.getElementById("btnCancelar");
+const mensaje = document.getElementById("mensaje");
+
+document.addEventListener("DOMContentLoaded", cargarUsuarios);
+
+function mostrarMensaje(texto, tipo) {
+    mensaje.textContent = texto;
+    mensaje.className = tipo;
+    mensaje.style.display = "block";
+    setTimeout(() => mensaje.style.display = "none", 2500);
+}
+
+// READ - Cargar usuarios en la tabla (antes lo hacía PHP con un while directo en el HTML)
+function cargarUsuarios() {
+    fetch(API + "read.php")
+        .then(res => res.json())
+        .then(data => {
+            const tbody = document.getElementById("tablaUsuarios");
+            tbody.innerHTML = "";
+            data.forEach(u => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${u.id}</td>
+                        <td>${u.nombre}</td>
+                        <td>${u.email}</td>
+                        <td>${u.telefono ?? ""}</td>
+                        <td>
+                            <button class="accion-btn editar" onclick='editarUsuario(${JSON.stringify(u)})'>Editar</button>
+                            <button class="accion-btn eliminar" onclick="eliminarUsuario(${u.id})">Eliminar</button>
+                        </td>
+                    </tr>`;
+            });
+        })
+        .catch(() => mostrarMensaje("Error al cargar usuarios", "error"));
+}
+
+// CREATE / UPDATE - antes era el header("Location:") de PHP; ahora es fetch + repintar tabla
+form.addEventListener("submit", function(e) {
+    e.preventDefault();
+
+    const id = document.getElementById("usuarioId").value;
+    const payload = {
+        nombre: document.getElementById("nombre").value,
+        email: document.getElementById("email").value,
+        telefono: document.getElementById("telefono").value
+    };
+
+    const esEdicion = id !== "";
+    if (esEdicion) payload.id = id;
+
+    fetch(API + (esEdicion ? "update.php" : "create.php"), {
+        method: esEdicion ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            mostrarMensaje(esEdicion ? "Usuario actualizado" : "Usuario creado", "exito");
+            resetForm();
+            cargarUsuarios();
+        } else {
+            mostrarMensaje(data.error || "Ocurrió un error", "error");
+        }
+    })
+    .catch(() => mostrarMensaje("Error de conexión", "error"));
+});
+
+// Antes era index.php?editar=ID (recargaba la página); ahora solo llena el form en memoria
+function editarUsuario(u) {
+    document.getElementById("usuarioId").value = u.id;
+    document.getElementById("nombre").value = u.nombre;
+    document.getElementById("email").value = u.email;
+    document.getElementById("telefono").value = u.telefono ?? "";
+    btnCancelar.style.display = "inline-block";
+    document.getElementById("btnGuardar").textContent = "Actualizar";
+}
+
+// Antes era index.php?eliminar=ID (recargaba la página); ahora es fetch DELETE
+function eliminarUsuario(id) {
+    if (!confirm("¿Eliminar este usuario?")) return;
+
+    fetch(API + "delete.php", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            mostrarMensaje("Usuario eliminado", "exito");
+            cargarUsuarios();
+        } else {
+            mostrarMensaje(data.error || "Error al eliminar", "error");
+        }
+    });
+}
+
+btnCancelar.addEventListener("click", resetForm);
+
+function resetForm() {
+    form.reset();
+    document.getElementById("usuarioId").value = "";
+    btnCancelar.style.display = "none";
+    document.getElementById("btnGuardar").textContent = "Guardar";
+}
+</script>
+
+</body>
+</html>
